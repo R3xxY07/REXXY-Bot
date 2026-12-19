@@ -1,3 +1,4 @@
+
 const { Client, GatewayIntentBits, ChannelType } = require('discord.js');
 
 const client = new Client({
@@ -37,41 +38,78 @@ const categories = [
 ];
 
 client.once('ready', async () => {
-  console.log(`REXXY is online as ${client.user.tag}`);
+  try {
+    console.log(`REXXY online as ${client.user.tag}`);
 
-  const guild = client.guilds.cache.find(g => g.name === 'R3xxY_playz');
-  if (!guild) return console.log('Server not found!');
+    const guild = client.guilds.cache.find(
+      g => g.name === 'R3xxY_playz'
+    );
 
-  for (const category of categories) {
-    const parent = await guild.channels.create({
-      name: category.name,
-      type: ChannelType.GuildCategory
-    });
-
-    if (category.private) {
-      await parent.permissionOverwrites.edit(guild.roles.everyone, {
-        ViewChannel: false
-      });
+    if (!guild) {
+      throw new Error('R3xxY_playz server not found!');
     }
 
-    for (const name of category.channels || []) {
-      await guild.channels.create({
-        name,
-        type: ChannelType.GuildText,
-        parent: parent.id
-      });
+    await guild.channels.fetch();
+
+    for (const category of categories) {
+      let parent = guild.channels.cache.find(
+        c => c.name === category.name &&
+        c.type === ChannelType.GuildCategory
+      );
+
+      if (!parent) {
+        parent = await guild.channels.create({
+          name: category.name,
+          type: ChannelType.GuildCategory,
+          ...(category.private ? {
+            permissionOverwrites: [{
+              id: guild.roles.everyone.id,
+              deny: ['ViewChannel']
+            }]
+          } : {})
+        });
+      }
+
+      for (const name of category.channels || []) {
+        const exists = guild.channels.cache.find(
+          c => c.name === name &&
+          c.parentId === parent.id &&
+          c.type === ChannelType.GuildText
+        );
+
+        if (!exists) {
+          await guild.channels.create({
+            name,
+            type: ChannelType.GuildText,
+            parent: parent.id
+          });
+        }
+      }
+
+      for (const name of category.voice || []) {
+        const exists = guild.channels.cache.find(
+          c => c.name === name &&
+          c.parentId === parent.id &&
+          c.type === ChannelType.GuildVoice
+        );
+
+        if (!exists) {
+          await guild.channels.create({
+            name,
+            type: ChannelType.GuildVoice,
+            parent: parent.id
+          });
+        }
+      }
     }
 
-    for (const name of category.voice || []) {
-      await guild.channels.create({
-        name,
-        type: ChannelType.GuildVoice,
-        parent: parent.id
-      });
-    }
+    console.log('R3xxY_playz setup complete!');
+  } catch (error) {
+    console.error(error);
+    process.exitCode = 1;
+  } finally {
+    client.destroy();
   }
-
-  console.log('R3xxY_playz setup complete!');
 });
 
 client.login(process.env.DISCORD_TOKEN);
